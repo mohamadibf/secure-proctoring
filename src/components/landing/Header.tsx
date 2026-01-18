@@ -63,8 +63,12 @@ const Header = () => {
 
           {/* CTA Buttons */}
           <div className="hidden lg:flex items-center gap-4">
-            <Button variant="ghost">Se connecter</Button>
-            <Button variant="hero">Commencer</Button>
+            <Link to="/auth">
+              <Button variant="ghost">Se connecter</Button>
+            </Link>
+            <Link to="/auth">
+              <Button variant="hero">Commencer</Button>
+            </Link>
           </div>
 
           {/* Mobile Menu Button */}
@@ -103,12 +107,16 @@ const Header = () => {
                   </a>
                 ))}
                 <div className="flex flex-col gap-3 pt-4 border-t border-border">
-                  <Button variant="outline" className="w-full">
-                    Se connecter
-                  </Button>
-                  <Button variant="hero" className="w-full">
-                    Commencer
-                  </Button>
+                  <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
+                    <Button variant="outline" className="w-full">
+                      Se connecter
+                    </Button>
+                  </Link>
+                  <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
+                    <Button variant="hero" className="w-full">
+                      Commencer
+                    </Button>
+                  </Link>
                 </div>
               </nav>
             </div>
