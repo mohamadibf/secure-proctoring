@@ -415,7 +415,7 @@ const ExamSession = () => {
         await document.exitFullscreen();
       }
 
-      navigate("/dashboard");
+      navigate(`/results/${submissionId}`);
     } catch (error) {
       console.error("Submit error:", error);
       toast({
