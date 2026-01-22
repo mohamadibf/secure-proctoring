@@ -8,6 +8,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import ExamSession from "./pages/ExamSession";
+import ExamResults from "./pages/ExamResults";
+import AdminRoleManager from "./pages/AdminRoleManager";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -23,7 +25,9 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/teacher" element={<TeacherDashboard />} />
+          <Route path="/admin/roles" element={<AdminRoleManager />} />
           <Route path="/exam/:assignmentId" element={<ExamSession />} />
+          <Route path="/results/:submissionId" element={<ExamResults />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

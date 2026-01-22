@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { User, Session } from "@supabase/supabase-js";
+import { BiometricSetupDialog } from "@/components/dashboard/BiometricSetupDialog";
 import {
   Shield,
   LogOut,
@@ -16,13 +17,27 @@ import {
   Settings,
   GraduationCap,
   Play,
+  Eye,
 } from "lucide-react";
+
+interface Submission {
+  id: string;
+  assignment_id: string;
+  status: "in_progress" | "submitted" | "graded";
+  score: number | null;
+  submitted_at: string | null;
+  assignments: {
+    title: string;
+  };
+}
 
 const Dashboard = () => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [biometricConfigured, setBiometricConfigured] = useState(false);
+  const [showBiometricSetup, setShowBiometricSetup] = useState(false);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
   
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -35,6 +50,11 @@ const Dashboard = () => {
       
       if (!session?.user) {
         navigate("/auth");
+      } else {
+        // Defer data fetching
+        setTimeout(() => {
+          loadUserData(session.user.id);
+        }, 0);
       }
     });
 
@@ -45,11 +65,46 @@ const Dashboard = () => {
       
       if (!session?.user) {
         navigate("/auth");
+      } else {
+        loadUserData(session.user.id);
       }
     });
 
     return () => subscription.unsubscribe();
   }, [navigate]);
+
+  const loadUserData = async (userId: string) => {
+    // Check if biometric is configured
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("face_descriptor, face_registered_at")
+      .eq("user_id", userId)
+      .single();
+
+    if (profile?.face_descriptor && profile?.face_registered_at) {
+      setBiometricConfigured(true);
+    }
+
+    // Fetch completed submissions
+    const { data: submissionsData } = await supabase
+      .from("submissions")
+      .select(`
+        id,
+        assignment_id,
+        status,
+        score,
+        submitted_at,
+        assignments(title)
+      `)
+      .eq("student_id", userId)
+      .in("status", ["submitted", "graded"])
+      .order("submitted_at", { ascending: false })
+      .limit(5);
+
+    if (submissionsData) {
+      setSubmissions(submissionsData as unknown as Submission[]);
+    }
+  };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -134,7 +189,11 @@ const Dashboard = () => {
                   Pour passer des examens sécurisés, vous devez configurer la reconnaissance faciale.
                   Cette étape garantit votre identité lors des évaluations.
                 </p>
-                <Button variant="accent" size="sm">
+                <Button 
+                  variant="accent" 
+                  size="sm"
+                  onClick={() => setShowBiometricSetup(true)}
+                >
                   <Camera className="w-4 h-4 mr-2" />
                   Configurer maintenant
                 </Button>
@@ -142,6 +201,19 @@ const Dashboard = () => {
             </div>
           </motion.div>
         )}
+
+        {/* Biometric Setup Dialog */}
+        <BiometricSetupDialog
+          open={showBiometricSetup}
+          onOpenChange={setShowBiometricSetup}
+          onSuccess={() => {
+            setBiometricConfigured(true);
+            toast({
+              title: "Configuration terminée",
+              description: "Votre reconnaissance faciale est maintenant active.",
+            });
+          }}
+        />
 
         {/* Quick Stats */}
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
@@ -171,7 +243,7 @@ const Dashboard = () => {
 
         {/* Main Sections */}
         <div className="grid lg:grid-cols-2 gap-6">
-          {/* Upcoming Exams */}
+          {/* Completed Exams with Results */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -180,22 +252,73 @@ const Dashboard = () => {
           >
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-display font-semibold text-xl text-foreground">
-                Examens à venir
+                Résultats d'examens
               </h2>
-              <Button variant="ghost" size="sm">
-                Voir tout
-              </Button>
             </div>
 
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mb-4">
-                <FileText className="w-8 h-8 text-muted-foreground" />
+            {submissions.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mb-4">
+                  <FileText className="w-8 h-8 text-muted-foreground" />
+                </div>
+                <p className="text-muted-foreground mb-2">Aucun examen terminé</p>
+                <p className="text-sm text-muted-foreground/70">
+                  Vos résultats apparaîtront ici après vos examens
+                </p>
               </div>
-              <p className="text-muted-foreground mb-2">Aucun examen programmé</p>
-              <p className="text-sm text-muted-foreground/70">
-                Vos examens apparaîtront ici une fois planifiés
-              </p>
-            </div>
+            ) : (
+              <div className="space-y-3">
+                {submissions.map((submission) => (
+                  <div
+                    key={submission.id}
+                    className="flex items-center justify-between p-4 rounded-xl bg-secondary/50 hover:bg-secondary transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                        submission.status === "graded" 
+                          ? "bg-accent/10 text-accent" 
+                          : "bg-primary/10 text-primary"
+                      }`}>
+                        {submission.status === "graded" ? (
+                          <CheckCircle2 className="w-5 h-5" />
+                        ) : (
+                          <Clock className="w-5 h-5" />
+                        )}
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {submission.assignments?.title || "Examen"}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {submission.submitted_at
+                            ? new Date(submission.submitted_at).toLocaleDateString("fr-FR")
+                            : "En cours"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {submission.status === "graded" && submission.score !== null && (
+                        <span className="font-semibold text-accent">
+                          {submission.score} pts
+                        </span>
+                      )}
+                      {submission.status === "submitted" && (
+                        <span className="text-sm text-muted-foreground">
+                          En correction
+                        </span>
+                      )}
+                      <Button 
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => navigate(`/results/${submission.id}`)}
+                      >
+                        <Eye className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </motion.div>
 
           {/* Security Status */}
@@ -220,22 +343,26 @@ const Dashboard = () => {
                 { 
                   label: "Email vérifié", 
                   status: true, 
-                  description: user?.email 
+                  description: user?.email,
+                  action: null,
                 },
                 { 
                   label: "Mot de passe", 
                   status: true, 
-                  description: "Configuré" 
+                  description: "Configuré",
+                  action: null,
                 },
                 { 
                   label: "Reconnaissance faciale", 
-                  status: false, 
-                  description: "Non configurée" 
+                  status: biometricConfigured, 
+                  description: biometricConfigured ? "Configurée" : "Non configurée",
+                  action: biometricConfigured ? null : () => setShowBiometricSetup(true),
                 },
                 { 
                   label: "Safe Exam Browser", 
                   status: false, 
-                  description: "Non installé" 
+                  description: "Téléchargez SEB pour vos examens",
+                  action: () => window.open("https://safeexambrowser.org/download_en.html", "_blank"),
                 },
               ].map((item) => (
                 <div
@@ -253,8 +380,8 @@ const Dashboard = () => {
                       <p className="text-sm text-muted-foreground">{item.description}</p>
                     </div>
                   </div>
-                  {!item.status && (
-                    <Button variant="outline" size="sm">
+                  {item.action && (
+                    <Button variant="outline" size="sm" onClick={item.action}>
                       Configurer
                     </Button>
                   )}
