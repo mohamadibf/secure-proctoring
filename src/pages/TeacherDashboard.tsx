@@ -29,6 +29,7 @@ interface Course {
   created_at: string;
   assignment_count?: number;
   student_count?: number;
+  access_code?: string;
 }
 
 interface Assignment {
@@ -84,10 +85,10 @@ const TeacherDashboard = () => {
         return;
       }
       
-      // Fetch courses
+      // Fetch courses with access codes
       const { data: coursesData } = await supabase
         .from("courses")
-        .select("*")
+        .select("*, access_code")
         .eq("professor_id", session.user.id)
         .order("created_at", { ascending: false });
       
