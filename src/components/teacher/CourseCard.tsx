@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { BookOpen, FileText, Users, ChevronRight } from "lucide-react";
+import { BookOpen, FileText, Users, ChevronRight, Copy, Check } from "lucide-react";
+import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 interface Course {
   id: string;
@@ -9,6 +11,7 @@ interface Course {
   created_at: string;
   assignment_count?: number;
   student_count?: number;
+  access_code?: string;
 }
 
 interface CourseCardProps {
@@ -17,6 +20,32 @@ interface CourseCardProps {
 }
 
 export const CourseCard = ({ course, index }: CourseCardProps) => {
+  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
+
+  const handleCopyCode = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    if (!course.access_code) return;
+    
+    try {
+      await navigator.clipboard.writeText(course.access_code);
+      setCopied(true);
+      toast({
+        title: "Code copié !",
+        description: `Le code "${course.access_code}" a été copié.`,
+      });
+      setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      toast({
+        title: "Erreur",
+        description: "Impossible de copier le code.",
+        variant: "destructive",
+      });
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -50,6 +79,22 @@ export const CourseCard = ({ course, index }: CourseCardProps) => {
                 {course.student_count || 0} étudiants
               </span>
             </div>
+            {course.access_code && (
+              <div className="mt-3 flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">Code :</span>
+                <button
+                  onClick={handleCopyCode}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-secondary/50 hover:bg-secondary transition-colors font-mono text-xs font-semibold text-foreground"
+                >
+                  {course.access_code}
+                  {copied ? (
+                    <Check className="w-3 h-3 text-accent" />
+                  ) : (
+                    <Copy className="w-3 h-3 text-muted-foreground" />
+                  )}
+                </button>
+              </div>
+            )}
           </div>
           <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
         </div>

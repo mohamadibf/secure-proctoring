@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { User, Session } from "@supabase/supabase-js";
 import { BiometricSetupDialog } from "@/components/dashboard/BiometricSetupDialog";
+import { JoinCourseDialog } from "@/components/student/JoinCourseDialog";
+import { EnrolledCourseCard } from "@/components/student/EnrolledCourseCard";
 import {
   Shield,
   LogOut,
@@ -18,6 +20,8 @@ import {
   GraduationCap,
   Play,
   Eye,
+  BookOpen,
+  Plus,
 } from "lucide-react";
 
 interface Submission {
@@ -31,13 +35,37 @@ interface Submission {
   };
 }
 
+interface Enrollment {
+  id: string;
+  course_id: string;
+  enrolled_at: string;
+  courses: {
+    id: string;
+    title: string;
+    description: string | null;
+    professor_id: string;
+  };
+}
+
+interface Assignment {
+  id: string;
+  title: string;
+  start_date_time: string;
+  end_date_time: string;
+  duration_minutes: number;
+  course_id: string;
+}
+
 const Dashboard = () => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [biometricConfigured, setBiometricConfigured] = useState(false);
   const [showBiometricSetup, setShowBiometricSetup] = useState(false);
+  const [showJoinCourse, setShowJoinCourse] = useState(false);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [upcomingAssignments, setUpcomingAssignments] = useState<Assignment[]>([]);
   
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -103,6 +131,40 @@ const Dashboard = () => {
 
     if (submissionsData) {
       setSubmissions(submissionsData as unknown as Submission[]);
+    }
+
+    // Fetch enrollments
+    await loadEnrollments(userId);
+  };
+
+  const loadEnrollments = async (userId: string) => {
+    const { data: enrollmentsData } = await supabase
+      .from("course_enrollments")
+      .select(`
+        id,
+        course_id,
+        enrolled_at,
+        courses(id, title, description, professor_id)
+      `)
+      .eq("student_id", userId);
+
+    if (enrollmentsData) {
+      setEnrollments(enrollmentsData as unknown as Enrollment[]);
+      
+      // Fetch upcoming assignments for enrolled courses
+      const courseIds = enrollmentsData.map(e => e.course_id);
+      if (courseIds.length > 0) {
+        const { data: assignmentsData } = await supabase
+          .from("assignments")
+          .select("id, title, start_date_time, end_date_time, duration_minutes, course_id")
+          .in("course_id", courseIds)
+          .gte("end_date_time", new Date().toISOString())
+          .order("start_date_time", { ascending: true });
+
+        if (assignmentsData) {
+          setUpcomingAssignments(assignmentsData);
+        }
+      }
     }
   };
 
@@ -215,6 +277,17 @@ const Dashboard = () => {
           }}
         />
 
+        {/* Join Course Dialog */}
+        <JoinCourseDialog
+          open={showJoinCourse}
+          onOpenChange={setShowJoinCourse}
+          onSuccess={() => {
+            if (user) {
+              loadEnrollments(user.id);
+            }
+          }}
+        />
+
         {/* Quick Stats */}
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           {[
@@ -240,6 +313,58 @@ const Dashboard = () => {
             </motion.div>
           ))}
         </div>
+
+        {/* Enrolled Courses Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="mb-8"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-display font-semibold text-xl text-foreground flex items-center gap-2">
+              <BookOpen className="w-5 h-5" />
+              Mes cours
+            </h2>
+            <Button onClick={() => setShowJoinCourse(true)} size="sm">
+              <Plus className="w-4 h-4 mr-2" />
+              Rejoindre un cours
+            </Button>
+          </div>
+
+          {enrollments.length === 0 ? (
+            <div className="bg-card rounded-2xl p-8 border border-border text-center">
+              <div className="w-16 h-16 rounded-full bg-secondary flex items-center justify-center mx-auto mb-4">
+                <BookOpen className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <p className="text-muted-foreground mb-2">Aucun cours inscrit</p>
+              <p className="text-sm text-muted-foreground/70 mb-4">
+                Rejoignez un cours avec le code d'accès fourni par votre professeur
+              </p>
+              <Button onClick={() => setShowJoinCourse(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                Rejoindre un cours
+              </Button>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-4">
+              {enrollments.map((enrollment) => (
+                <EnrolledCourseCard
+                  key={enrollment.id}
+                  enrollment={enrollment}
+                  upcomingAssignments={upcomingAssignments.filter(
+                    (a) => a.course_id === enrollment.course_id
+                  )}
+                  onUnenroll={() => {
+                    if (user) {
+                      loadEnrollments(user.id);
+                    }
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </motion.div>
 
         {/* Main Sections */}
         <div className="grid lg:grid-cols-2 gap-6">
