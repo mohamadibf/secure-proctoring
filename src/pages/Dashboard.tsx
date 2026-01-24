@@ -8,6 +8,7 @@ import { User, Session } from "@supabase/supabase-js";
 import { BiometricSetupDialog } from "@/components/dashboard/BiometricSetupDialog";
 import { JoinCourseDialog } from "@/components/student/JoinCourseDialog";
 import { EnrolledCourseCard } from "@/components/student/EnrolledCourseCard";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import {
   Shield,
   LogOut,
@@ -203,7 +204,8 @@ const Dashboard = () => {
               </span>
             </Link>
 
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <NotificationBell />
               <span className="text-sm text-muted-foreground hidden sm:block">
                 {firstName} {lastName}
               </span>

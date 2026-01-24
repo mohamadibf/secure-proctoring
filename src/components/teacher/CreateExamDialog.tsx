@@ -30,6 +30,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { QuestionEditor } from "./QuestionEditor";
+import { notifyStudentsOfNewExam } from "@/lib/notifications";
 
 interface Course {
   id: string;
@@ -154,6 +155,19 @@ export const CreateExamDialog = ({
         .single();
 
       if (assignmentError) throw assignmentError;
+
+      // Notify students enrolled in this course
+      try {
+        await notifyStudentsOfNewExam(
+          finalCourseId,
+          title.trim(),
+          assignment.id,
+          new Date(startDateTime).toISOString()
+        );
+      } catch (notifyError) {
+        console.error("Failed to send notifications:", notifyError);
+        // Don't fail the exam creation if notifications fail
+      }
 
       setCreatedAssignmentId(assignment.id);
       setStep("questions");
