@@ -21,6 +21,7 @@ import {
 import { CreateExamDialog } from "@/components/teacher/CreateExamDialog";
 import { CourseCard } from "@/components/teacher/CourseCard";
 import { LiveSupervision } from "@/components/teacher/LiveSupervision";
+import { PerformanceCharts } from "@/components/teacher/PerformanceCharts";
 
 interface Course {
   id: string;
@@ -47,7 +48,7 @@ const TeacherDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [courses, setCourses] = useState<Course[]>([]);
   const [upcomingExams, setUpcomingExams] = useState<Assignment[]>([]);
-  const [activeTab, setActiveTab] = useState<"courses" | "supervision">("courses");
+  const [activeTab, setActiveTab] = useState<"courses" | "supervision" | "analytics">("courses");
   const [showCreateExam, setShowCreateExam] = useState(false);
   const [isProfessor, setIsProfessor] = useState(false);
 
@@ -204,6 +205,17 @@ const TeacherDashboard = () => {
               <Users className="w-5 h-5" />
               <span className="font-medium">Supervision</span>
             </button>
+            <button
+              onClick={() => setActiveTab("analytics")}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${
+                activeTab === "analytics"
+                  ? "bg-primary text-primary-foreground"
+                  : "hover:bg-secondary text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <BarChart3 className="w-5 h-5" />
+              <span className="font-medium">Analytique</span>
+            </button>
           </nav>
 
           <div className="mt-8">
@@ -310,6 +322,10 @@ const TeacherDashboard = () => {
 
           {activeTab === "supervision" && (
             <LiveSupervision />
+          )}
+
+          {activeTab === "analytics" && (
+            <PerformanceCharts />
           )}
         </main>
       </div>
