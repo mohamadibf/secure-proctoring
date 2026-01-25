@@ -13,6 +13,17 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
   Shield,
   ArrowLeft,
   Users,
@@ -24,6 +35,8 @@ import {
   GraduationCap,
   Clock,
   TrendingUp,
+  Trash2,
+  UserMinus,
 } from "lucide-react";
 
 interface Course {
@@ -210,6 +223,32 @@ const CourseManagement = () => {
     }
   };
 
+  const removeStudent = async (enrollmentId: string, studentName: string) => {
+    try {
+      const { error } = await supabase
+        .from("course_enrollments")
+        .delete()
+        .eq("id", enrollmentId);
+
+      if (error) throw error;
+
+      setEnrollments(prev => prev.filter(e => e.id !== enrollmentId));
+      setStats(prev => ({ ...prev, totalStudents: prev.totalStudents - 1 }));
+
+      toast({
+        title: "Étudiant exclu",
+        description: `${studentName} a été retiré du cours.`,
+      });
+    } catch (error) {
+      console.error("Error removing student:", error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de retirer l'étudiant.",
+        variant: "destructive",
+      });
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -347,24 +386,55 @@ const CourseManagement = () => {
                       <TableHead>Étudiant</TableHead>
                       <TableHead>Email</TableHead>
                       <TableHead>Inscrit le</TableHead>
+                      <TableHead className="w-[100px]">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {enrollments.map((enrollment) => (
-                      <TableRow key={enrollment.id}>
-                        <TableCell className="font-medium">
-                          {enrollment.profiles
-                            ? `${enrollment.profiles.first_name} ${enrollment.profiles.last_name}`
-                            : "Inconnu"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {enrollment.profiles?.email || "-"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {new Date(enrollment.enrolled_at).toLocaleDateString("fr-FR")}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {enrollments.map((enrollment) => {
+                      const studentName = enrollment.profiles
+                        ? `${enrollment.profiles.first_name} ${enrollment.profiles.last_name}`
+                        : "Inconnu";
+                      return (
+                        <TableRow key={enrollment.id}>
+                          <TableCell className="font-medium">
+                            {studentName}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {enrollment.profiles?.email || "-"}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {new Date(enrollment.enrolled_at).toLocaleDateString("fr-FR")}
+                          </TableCell>
+                          <TableCell>
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive">
+                                  <UserMinus className="w-4 h-4" />
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Exclure l'étudiant ?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Êtes-vous sûr de vouloir retirer <strong>{studentName}</strong> de ce cours ? 
+                                    Cette action est irréversible.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Annuler</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => removeStudent(enrollment.id, studentName)}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                  >
+                                    Exclure
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )}
