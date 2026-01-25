@@ -46,50 +46,113 @@ export const LiveSupervision = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Fetch active submissions for professor's assignments
-      const { data: submissions } = await supabase
+      // Step 1: Fetch professor's assignments
+      const { data: assignmentsData } = await supabase
+        .from("assignments")
+        .select("id, title")
+        .eq("professor_id", user.id);
+
+      if (!assignmentsData || assignmentsData.length === 0) {
+        setActiveSubmissions([]);
+        setRecentAlerts([]);
+        setIsLoading(false);
+        return;
+      }
+
+      const assignmentIds = assignmentsData.map(a => a.id);
+      const assignmentMap = new Map(assignmentsData.map(a => [a.id, a.title]));
+
+      // Step 2: Fetch active submissions for those assignments
+      const { data: submissionsData } = await supabase
         .from("submissions")
-        .select(`
-          *,
-          assignments!inner(title, professor_id),
-          profiles:student_id(first_name, last_name)
-        `)
-        .eq("assignments.professor_id", user.id)
+        .select("*")
+        .in("assignment_id", assignmentIds)
         .eq("status", "in_progress")
         .order("started_at", { ascending: false });
 
-      if (submissions) {
-        const formattedSubmissions = submissions.map((s: any) => ({
-          ...s,
-          student_name: `${s.profiles?.first_name || ""} ${s.profiles?.last_name || ""}`.trim() || "Étudiant",
-          assignment_title: s.assignments?.title || "Examen",
-        }));
+      if (submissionsData && submissionsData.length > 0) {
+        // Fetch student profiles
+        const studentIds = [...new Set(submissionsData.map(s => s.student_id))];
+        const { data: profilesData } = await supabase
+          .from("profiles")
+          .select("user_id, first_name, last_name")
+          .in("user_id", studentIds);
+
+        const profilesMap = new Map(profilesData?.map(p => [p.user_id, p]) || []);
+
+        const formattedSubmissions = submissionsData.map((s: any) => {
+          const profile = profilesMap.get(s.student_id);
+          return {
+            ...s,
+            student_name: profile ? `${profile.first_name} ${profile.last_name}`.trim() : "Étudiant",
+            assignment_title: assignmentMap.get(s.assignment_id) || "Examen",
+          };
+        });
         setActiveSubmissions(formattedSubmissions);
-      }
 
-      // Fetch recent alerts
-      const { data: alerts } = await supabase
-        .from("proctoring_events")
-        .select(`
-          *,
-          submissions!inner(
-            assignment_id,
-            student_id,
-            assignments!inner(professor_id),
-            profiles:student_id(first_name, last_name)
-          )
-        `)
-        .eq("submissions.assignments.professor_id", user.id)
-        .in("severity", ["warning", "error"])
-        .order("created_at", { ascending: false })
-        .limit(20);
+        // Fetch recent proctoring events for these submissions
+        const submissionIds = submissionsData.map(s => s.id);
+        const { data: eventsData } = await supabase
+          .from("proctoring_events")
+          .select("*")
+          .in("submission_id", submissionIds)
+          .in("severity", ["warning", "error"])
+          .order("created_at", { ascending: false })
+          .limit(20);
 
-      if (alerts) {
-        const formattedAlerts = alerts.map((a: any) => ({
-          ...a,
-          student_name: `${a.submissions?.profiles?.first_name || ""} ${a.submissions?.profiles?.last_name || ""}`.trim() || "Étudiant",
-        }));
-        setRecentAlerts(formattedAlerts);
+        if (eventsData) {
+          const formattedAlerts = eventsData.map((e: any) => {
+            const submission = submissionsData.find(s => s.id === e.submission_id);
+            const profile = submission ? profilesMap.get(submission.student_id) : null;
+            return {
+              ...e,
+              student_name: profile ? `${profile.first_name} ${profile.last_name}`.trim() : "Étudiant",
+            };
+          });
+          setRecentAlerts(formattedAlerts);
+        }
+      } else {
+        setActiveSubmissions([]);
+        
+        // Still fetch recent alerts from all submissions
+        const { data: allSubmissions } = await supabase
+          .from("submissions")
+          .select("id, student_id")
+          .in("assignment_id", assignmentIds);
+
+        if (allSubmissions && allSubmissions.length > 0) {
+          const submissionIds = allSubmissions.map(s => s.id);
+          const studentIds = [...new Set(allSubmissions.map(s => s.student_id))];
+          
+          const { data: profilesData } = await supabase
+            .from("profiles")
+            .select("user_id, first_name, last_name")
+            .in("user_id", studentIds);
+
+          const profilesMap = new Map(profilesData?.map(p => [p.user_id, p]) || []);
+
+          const { data: eventsData } = await supabase
+            .from("proctoring_events")
+            .select("*")
+            .in("submission_id", submissionIds)
+            .in("severity", ["warning", "error"])
+            .order("created_at", { ascending: false })
+            .limit(20);
+
+          if (eventsData) {
+            const formattedAlerts = eventsData.map((e: any) => {
+              const submission = allSubmissions.find(s => s.id === e.submission_id);
+              const profile = submission ? profilesMap.get(submission.student_id) : null;
+              return {
+                ...e,
+                student_name: profile ? `${profile.first_name} ${profile.last_name}`.trim() : "Étudiant",
+              };
+            });
+            setRecentAlerts(formattedAlerts);
+          }
+        } else {
+          setRecentAlerts([]);
+        }
       }
     } catch (error) {
       console.error("Fetch supervision data error:", error);

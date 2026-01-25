@@ -11,6 +11,7 @@ import ExamSession from "./pages/ExamSession";
 import ExamResults from "./pages/ExamResults";
 import AdminRoleManager from "./pages/AdminRoleManager";
 import CourseManagement from "./pages/CourseManagement";
+import ExamManagement from "./pages/ExamManagement";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -27,6 +28,7 @@ const App = () => (
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/teacher" element={<TeacherDashboard />} />
           <Route path="/teacher/course/:courseId" element={<CourseManagement />} />
+          <Route path="/teacher/exam/:assignmentId" element={<ExamManagement />} />
           <Route path="/admin/roles" element={<AdminRoleManager />} />
           <Route path="/exam/:assignmentId" element={<ExamSession />} />
           <Route path="/results/:submissionId" element={<ExamResults />} />
