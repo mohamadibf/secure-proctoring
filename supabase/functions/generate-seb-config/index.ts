@@ -11,6 +11,35 @@ interface SEBConfigRequest {
   assignmentId: string;
 }
 
+function normalizeBaseUrl(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+function getExamBaseUrl(req: Request): string {
+  const configuredBaseUrl =
+    Deno.env.get("APP_URL") ||
+    Deno.env.get("FRONTEND_URL") ||
+    Deno.env.get("SITE_URL");
+
+  if (configuredBaseUrl) {
+    return normalizeBaseUrl(configuredBaseUrl);
+  }
+
+  const originHeader = req.headers.get("origin");
+  if (originHeader) {
+    try {
+      const originUrl = new URL(originHeader);
+      if (originUrl.hostname.endsWith("vercel.app")) {
+        return normalizeBaseUrl(originUrl.origin);
+      }
+    } catch {
+      // Ignore invalid origin header
+    }
+  }
+
+  return "https://secure-proctoring-suite.vercel.app";
+}
+
 /**
  * Generate SEB configuration according to official documentation
  * https://safeexambrowser.org/developer/seb-config-key.html
@@ -254,10 +283,9 @@ serve(async (req) => {
     const salt = crypto.randomUUID();
 
     // Step 2: Construct exam URL
-    const baseUrl =
-      Deno.env.get("APP_URL") ||
-      supabaseUrl.replace("supabase.co", "lovable.app");
+    const baseUrl = getExamBaseUrl(req);
     const examUrl = `${baseUrl}/exam/${assignmentId}`;
+    console.log("SEB exam URL:", examUrl);
 
     // Step 3: Calculate Config Key = SHA-256(exam URL + salt)
     const configKey = await sha256(examUrl + salt);
