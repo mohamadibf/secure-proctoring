@@ -262,6 +262,32 @@ const ExamSession = () => {
     loadExam();
   }, [assignmentId, navigate, toast]);
 
+  // Auto-proceed if user is on SEB and SEB is required
+  useEffect(() => {
+    if (
+      assignment?.require_seb &&
+      isSEBValid &&
+      !isSEBLoading &&
+      showPreExamDialog
+    ) {
+      console.log("✓ User is on SEB and SEB is required - auto-proceeding");
+      setShowPreExamDialog(false);
+      // If face verification required, show it, otherwise start exam
+      if (assignment.require_face_verification && !faceVerified) {
+        setShowVerification(true);
+      } else {
+        setFaceVerified(true);
+      }
+    }
+  }, [
+    assignment?.require_seb,
+    isSEBValid,
+    isSEBLoading,
+    showPreExamDialog,
+    assignment?.require_face_verification,
+    faceVerified,
+  ]);
+
   // Timer
   useEffect(() => {
     if (!faceVerified || isLoading) return;
