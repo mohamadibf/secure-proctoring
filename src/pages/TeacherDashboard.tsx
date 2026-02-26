@@ -42,13 +42,26 @@ interface Assignment {
   duration_minutes: number;
 }
 
+interface DashboardStats {
+  activeExams: number;
+  totalStudents: number;
+  successRate: string;
+}
+
 const TeacherDashboard = () => {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [courses, setCourses] = useState<Course[]>([]);
   const [upcomingExams, setUpcomingExams] = useState<Assignment[]>([]);
-  const [activeTab, setActiveTab] = useState<"courses" | "supervision" | "analytics">("courses");
+  const [stats, setStats] = useState<DashboardStats>({
+    activeExams: 0,
+    totalStudents: 0,
+    successRate: "-",
+  });
+  const [activeTab, setActiveTab] = useState<
+    "courses" | "supervision" | "analytics"
+  >("courses");
   const [showCreateExam, setShowCreateExam] = useState(false);
   const [isProfessor, setIsProfessor] = useState(false);
 
@@ -57,44 +70,128 @@ const TeacherDashboard = () => {
 
   useEffect(() => {
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
       if (!session?.user) {
         navigate("/auth");
         return;
       }
-      
+
       setSession(session);
       setUser(session.user);
-      
+
       // Check if user is a professor
       const { data: roles } = await supabase
         .from("user_roles")
         .select("role")
         .eq("user_id", session.user.id);
-      
-      const hasProfessorRole = roles?.some(r => r.role === "professor" || r.role === "admin");
+
+      const hasProfessorRole = roles?.some(
+        (r) => r.role === "professor" || r.role === "admin",
+      );
       setIsProfessor(hasProfessorRole || false);
-      
+
       if (!hasProfessorRole) {
         toast({
           title: "Accès refusé",
-          description: "Vous n'avez pas les permissions pour accéder à cette page.",
+          description:
+            "Vous n'avez pas les permissions pour accéder à cette page.",
           variant: "destructive",
         });
         navigate("/dashboard");
         return;
       }
-      
+
       // Fetch courses with access codes
       const { data: coursesData } = await supabase
         .from("courses")
         .select("*, access_code")
         .eq("professor_id", session.user.id)
         .order("created_at", { ascending: false });
-      
+
       setCourses(coursesData || []);
-      
+
+      const courseIds = (coursesData || []).map((course) => course.id);
+
+      // Calculate real student count (unique enrolled students across teacher courses)
+      let totalStudents = 0;
+      if (courseIds.length > 0) {
+        const { data: enrollmentsData } = await supabase
+          .from("course_enrollments")
+          .select("student_id")
+          .in("course_id", courseIds);
+
+        totalStudents = new Set(
+          (enrollmentsData || []).map((e) => e.student_id),
+        ).size;
+      }
+
+      // Fetch all teacher assignments for active exams and success rate calculations
+      const { data: allAssignmentsData } = await supabase
+        .from("assignments")
+        .select("id, start_date_time, end_date_time")
+        .eq("professor_id", session.user.id);
+
+      const now = new Date();
+      const activeExams = (allAssignmentsData || []).filter((assignment) => {
+        const start = new Date(assignment.start_date_time);
+        const end = new Date(assignment.end_date_time);
+        return start <= now && end >= now;
+      }).length;
+
+      let successRate = "-";
+      const assignmentIds = (allAssignmentsData || []).map(
+        (assignment) => assignment.id,
+      );
+
+      if (assignmentIds.length > 0) {
+        const { data: questionsData } = await supabase
+          .from("questions")
+          .select("assignment_id, points")
+          .in("assignment_id", assignmentIds);
+
+        const maxPointsByAssignment = (questionsData || []).reduce<
+          Record<string, number>
+        >((accumulator, question) => {
+          accumulator[question.assignment_id] =
+            (accumulator[question.assignment_id] || 0) + question.points;
+          return accumulator;
+        }, {});
+
+        const { data: submissionsData } = await supabase
+          .from("submissions")
+          .select("assignment_id, score, status")
+          .in("assignment_id", assignmentIds)
+          .in("status", ["submitted", "graded"])
+          .not("score", "is", null);
+
+        const evaluableSubmissions = (submissionsData || []).filter(
+          (submission) => {
+            const maxPoints =
+              maxPointsByAssignment[submission.assignment_id] || 0;
+            return maxPoints > 0 && submission.score !== null;
+          },
+        );
+
+        if (evaluableSubmissions.length > 0) {
+          const passedCount = evaluableSubmissions.filter((submission) => {
+            const maxPoints =
+              maxPointsByAssignment[submission.assignment_id] || 0;
+            return maxPoints > 0 && (submission.score || 0) / maxPoints >= 0.5;
+          }).length;
+
+          successRate = `${Math.round((passedCount / evaluableSubmissions.length) * 100)}%`;
+        }
+      }
+
+      setStats({
+        activeExams,
+        totalStudents,
+        successRate,
+      });
+
       // Fetch upcoming exams
       const { data: examsData } = await supabase
         .from("assignments")
@@ -103,14 +200,16 @@ const TeacherDashboard = () => {
         .gte("end_date_time", new Date().toISOString())
         .order("start_date_time", { ascending: true })
         .limit(5);
-      
+
       setUpcomingExams(examsData || []);
       setIsLoading(false);
     };
 
     checkAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (!session?.user) {
         navigate("/auth");
       }
@@ -160,7 +259,7 @@ const TeacherDashboard = () => {
                 <Shield className="w-5 h-5 text-primary-foreground" />
               </div>
               <span className="font-display font-bold text-lg text-foreground">
-                OrthoProxis
+                SecureExam Suite
               </span>
               <span className="text-xs px-2 py-1 rounded-full bg-accent/10 text-accent font-medium">
                 Enseignant
@@ -223,7 +322,9 @@ const TeacherDashboard = () => {
               Examens à venir
             </h3>
             {upcomingExams.length === 0 ? (
-              <p className="text-sm text-muted-foreground px-4">Aucun examen programmé</p>
+              <p className="text-sm text-muted-foreground px-4">
+                Aucun examen programmé
+              </p>
             ) : (
               <div className="space-y-2">
                 {upcomingExams.map((exam) => (
@@ -232,9 +333,13 @@ const TeacherDashboard = () => {
                     to={`/teacher/exam/${exam.id}`}
                     className="block px-4 py-2 rounded-lg hover:bg-secondary transition-colors"
                   >
-                    <p className="text-sm font-medium text-foreground truncate">{exam.title}</p>
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {exam.title}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      {new Date(exam.start_date_time).toLocaleDateString("fr-FR")}
+                      {new Date(exam.start_date_time).toLocaleDateString(
+                        "fr-FR",
+                      )}
                     </p>
                   </Link>
                 ))}
@@ -248,10 +353,30 @@ const TeacherDashboard = () => {
           {/* Stats */}
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             {[
-              { icon: BookOpen, label: "Cours", value: courses.length, color: "primary" },
-              { icon: FileText, label: "Examens actifs", value: upcomingExams.length, color: "accent" },
-              { icon: Users, label: "Étudiants", value: 0, color: "primary" },
-              { icon: BarChart3, label: "Taux de réussite", value: "-", color: "accent" },
+              {
+                icon: BookOpen,
+                label: "Cours",
+                value: courses.length,
+                color: "primary",
+              },
+              {
+                icon: FileText,
+                label: "Examens actifs",
+                value: stats.activeExams,
+                color: "accent",
+              },
+              {
+                icon: Users,
+                label: "Étudiants",
+                value: stats.totalStudents,
+                color: "primary",
+              },
+              {
+                icon: BarChart3,
+                label: "Taux de réussite",
+                value: stats.successRate,
+                color: "accent",
+              },
             ].map((stat, index) => (
               <motion.div
                 key={stat.label}
@@ -260,12 +385,18 @@ const TeacherDashboard = () => {
                 transition={{ delay: index * 0.1 }}
                 className="bg-card rounded-xl p-5 border border-border"
               >
-                <div className={`w-10 h-10 rounded-lg flex items-center justify-center mb-3 ${
-                  stat.color === "primary" ? "bg-primary/10 text-primary" : "bg-accent/10 text-accent"
-                }`}>
+                <div
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center mb-3 ${
+                    stat.color === "primary"
+                      ? "bg-primary/10 text-primary"
+                      : "bg-accent/10 text-accent"
+                  }`}
+                >
                   <stat.icon className="w-5 h-5" />
                 </div>
-                <p className="text-2xl font-bold text-foreground mb-1">{stat.value}</p>
+                <p className="text-2xl font-bold text-foreground mb-1">
+                  {stat.value}
+                </p>
                 <p className="text-sm text-muted-foreground">{stat.label}</p>
               </motion.div>
             ))}
@@ -305,7 +436,10 @@ const TeacherDashboard = () => {
                   <p className="text-muted-foreground mb-6">
                     Créez votre premier examen pour commencer
                   </p>
-                  <Button variant="hero" onClick={() => setShowCreateExam(true)}>
+                  <Button
+                    variant="hero"
+                    onClick={() => setShowCreateExam(true)}
+                  >
                     <Plus className="w-4 h-4 mr-2" />
                     Créer un examen
                   </Button>
@@ -320,13 +454,9 @@ const TeacherDashboard = () => {
             </>
           )}
 
-          {activeTab === "supervision" && (
-            <LiveSupervision />
-          )}
+          {activeTab === "supervision" && <LiveSupervision />}
 
-          {activeTab === "analytics" && (
-            <PerformanceCharts />
-          )}
+          {activeTab === "analytics" && <PerformanceCharts />}
         </main>
       </div>
 

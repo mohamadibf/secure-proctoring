@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="SecureExam Suite social card">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e3a8a" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#g)" />
+  <g transform="translate(120 145)">
+    <rect width="140" height="140" rx="28" fill="#0ea5e9" />
+    <path d="M70 24 108 36v34c0 24-14 45-38 62C46 115 32 94 32 70V36z" fill="#ffffff" />
+    <path d="m54 73 11 11 20-20" fill="none" stroke="#1e40af" stroke-linecap="round" stroke-linejoin="round" stroke-width="8" />
+  </g>
+  <text x="300" y="235" fill="#ffffff" font-size="78" font-family="Inter, Segoe UI, Arial, sans-serif" font-weight="700">SecureExam Suite</text>
+  <text x="300" y="305" fill="#cbd5e1" font-size="36" font-family="Inter, Segoe UI, Arial, sans-serif">Plateforme sécurisée de surveillance d'examens</text>
+</svg>

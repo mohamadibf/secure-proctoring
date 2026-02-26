@@ -28,7 +28,7 @@ interface GradedAnswer {
 interface Question {
   id: string;
   question_text: string;
-  question_type: "mcq" | "open";
+  question_type: "mcq" | "open" | "true_false";
   points: number;
   answers: Array<{
     id: string;
@@ -64,74 +64,159 @@ const ExamResults = () => {
       if (!submissionId) return;
 
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
         if (!user) {
           navigate("/auth");
           return;
         }
 
-        // Call the grading function
-        const { data: session } = await supabase.auth.getSession();
-        
-        const response = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/grade-submission`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${session.session?.access_token}`,
-            },
-            body: JSON.stringify({ submissionId }),
-          }
-        );
+        // Fetch submission details first
+        const { data: submission, error: submissionError } = await supabase
+          .from("submissions")
+          .select(
+            `
+            *,
+            assignments(title, id),
+            student_answers(*)
+          `,
+          )
+          .eq("id", submissionId)
+          .single();
 
-        if (!response.ok) {
-          throw new Error("Failed to grade submission");
+        if (submissionError || !submission) {
+          throw new Error("Submission not found");
         }
 
-        const gradeResult = await response.json();
+        // Check if user is authorized to view this submission
+        if (submission.student_id !== user.id) {
+          toast({
+            title: "Accès refusé",
+            description: "Vous n'êtes pas autorisé à voir ces résultats.",
+            variant: "destructive",
+          });
+          navigate("/dashboard");
+          return;
+        }
+
+        setExamTitle(submission.assignments?.title || "Examen");
+        setSubmittedAt(submission.submitted_at);
+        setStudentAnswers(submission.student_answers || []);
+
+        // Fetch questions with answers
+        const { data: questionsData } = await supabase
+          .from("questions")
+          .select(
+            `
+            *,
+            answers(*)
+          `,
+          )
+          .eq("assignment_id", submission.assignment_id)
+          .order("order_index");
+
+        if (!questionsData) {
+          throw new Error("Questions not found");
+        }
+
+        setQuestions(questionsData);
+
+        // Try to use Edge Function for grading first
+        let gradeResult = null;
+        try {
+          const { data, error } = await supabase.functions.invoke(
+            "grade-submission",
+            {
+              body: { submissionId },
+            },
+          );
+
+          if (error) {
+            throw error;
+          }
+
+          if (data) {
+            gradeResult = data;
+          }
+        } catch (edgeFunctionError) {
+          console.warn(
+            "Edge Function not available, using client-side grading:",
+            edgeFunctionError,
+          );
+        }
+
+        // Fallback: Calculate results client-side if Edge Function fails
+        if (!gradeResult) {
+          let totalScore = 0;
+          let totalPoints = 0;
+          const gradedAnswersArray: GradedAnswer[] = [];
+
+          questionsData.forEach((question: any) => {
+            totalPoints += question.points;
+            const studentAnswer = submission.student_answers?.find(
+              (a: any) => a.question_id === question.id,
+            );
+
+            if (
+              question.question_type === "mcq" ||
+              question.question_type === "true_false"
+            ) {
+              const correctAnswer = question.answers.find(
+                (a: any) => a.is_correct,
+              );
+              const isCorrect =
+                studentAnswer?.selected_answer_id === correctAnswer?.id;
+              const pointsAwarded = isCorrect ? question.points : 0;
+              totalScore += pointsAwarded;
+
+              gradedAnswersArray.push({
+                question_id: question.id,
+                points_awarded: pointsAwarded,
+                is_correct: isCorrect,
+              });
+            } else if (question.question_type === "open") {
+              // Open questions need manual grading
+              const pointsAwarded = studentAnswer?.points_awarded ?? null;
+              if (pointsAwarded !== null) {
+                totalScore += pointsAwarded;
+              }
+              gradedAnswersArray.push({
+                question_id: question.id,
+                points_awarded: pointsAwarded,
+                is_correct:
+                  pointsAwarded === question.points
+                    ? true
+                    : pointsAwarded === 0
+                      ? false
+                      : null,
+              });
+            }
+          });
+
+          const percentage =
+            totalPoints > 0 ? Math.round((totalScore / totalPoints) * 100) : 0;
+
+          gradeResult = {
+            totalScore,
+            totalPoints,
+            percentage,
+            gradedAnswers: gradedAnswersArray,
+          };
+        }
+
         setTotalScore(gradeResult.totalScore);
         setTotalPoints(gradeResult.totalPoints);
         setPercentage(gradeResult.percentage);
         setGradedAnswers(gradeResult.gradedAnswers);
-
-        // Fetch submission details
-        const { data: submission } = await supabase
-          .from("submissions")
-          .select(`
-            *,
-            assignments(title),
-            student_answers(*)
-          `)
-          .eq("id", submissionId)
-          .single();
-
-        if (submission) {
-          setExamTitle(submission.assignments?.title || "Examen");
-          setSubmittedAt(submission.submitted_at);
-          setStudentAnswers(submission.student_answers || []);
-
-          // Fetch questions with answers
-          const { data: questionsData } = await supabase
-            .from("questions")
-            .select(`
-              *,
-              answers(*)
-            `)
-            .eq("assignment_id", submission.assignment_id)
-            .order("order_index");
-
-          if (questionsData) {
-            setQuestions(questionsData);
-          }
-        }
 
         setIsLoading(false);
       } catch (error) {
         console.error("Load results error:", error);
         toast({
           title: "Erreur",
-          description: "Impossible de charger les résultats.",
+          description:
+            "Impossible de charger les résultats. Vérifiez que l'examen a bien été soumis.",
           variant: "destructive",
         });
         navigate("/dashboard");
@@ -179,7 +264,7 @@ const ExamResults = () => {
                 <Shield className="w-5 h-5 text-primary-foreground" />
               </div>
               <span className="font-display font-bold text-lg text-foreground">
-                OrthoProxis
+                SecureExam Suite
               </span>
             </Link>
           </div>
@@ -200,7 +285,9 @@ const ExamResults = () => {
           <h1 className="font-display text-2xl font-bold text-foreground mb-2">
             {examTitle}
           </h1>
-          <p className="text-muted-foreground mb-8">Résultats de votre examen</p>
+          <p className="text-muted-foreground mb-8">
+            Résultats de votre examen
+          </p>
 
           <div className="relative w-48 h-48 mx-auto mb-6">
             <svg className="w-full h-full" viewBox="0 0 100 100">
@@ -226,7 +313,9 @@ const ExamResults = () => {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className={`text-4xl font-bold ${getScoreColor(percentage)}`}>
+              <span
+                className={`text-4xl font-bold ${getScoreColor(percentage)}`}
+              >
                 {percentage}%
               </span>
               <span className="text-sm text-muted-foreground">
@@ -245,7 +334,8 @@ const ExamResults = () => {
           {submittedAt && (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Clock className="w-4 h-4" />
-              Soumis le {new Date(submittedAt).toLocaleDateString("fr-FR", {
+              Soumis le{" "}
+              {new Date(submittedAt).toLocaleDateString("fr-FR", {
                 day: "numeric",
                 month: "long",
                 year: "numeric",
@@ -268,8 +358,12 @@ const ExamResults = () => {
           </h2>
 
           {questions.map((question, index) => {
-            const graded = gradedAnswers.find(g => g.questionId === question.id);
-            const studentAnswer = studentAnswers.find(a => a.question_id === question.id);
+            const graded = gradedAnswers.find(
+              (g) => g.questionId === question.id,
+            );
+            const studentAnswer = studentAnswers.find(
+              (a) => a.question_id === question.id,
+            );
             const isCorrect = graded?.isCorrect;
             const pointsAwarded = graded?.pointsAwarded || 0;
 
@@ -280,8 +374,8 @@ const ExamResults = () => {
                   isCorrect === true
                     ? "border-accent/30 bg-accent/5"
                     : isCorrect === false
-                    ? "border-destructive/30 bg-destructive/5"
-                    : "border-border"
+                      ? "border-destructive/30 bg-destructive/5"
+                      : "border-border"
                 }`}
               >
                 <div className="flex items-start justify-between mb-4">
@@ -297,14 +391,17 @@ const ExamResults = () => {
                       Question {index + 1}
                     </span>
                   </div>
-                  <span className={`text-sm font-medium ${
-                    pointsAwarded === question.points
-                      ? "text-accent"
-                      : pointsAwarded > 0
-                      ? "text-warning"
-                      : "text-destructive"
-                  }`}>
-                    {pointsAwarded}/{question.points} pt{question.points > 1 ? "s" : ""}
+                  <span
+                    className={`text-sm font-medium ${
+                      pointsAwarded === question.points
+                        ? "text-accent"
+                        : pointsAwarded > 0
+                          ? "text-warning"
+                          : "text-destructive"
+                    }`}
+                  >
+                    {pointsAwarded}/{question.points} pt
+                    {question.points > 1 ? "s" : ""}
                   </span>
                 </div>
 
@@ -312,12 +409,14 @@ const ExamResults = () => {
                   {question.question_text}
                 </p>
 
-                {question.question_type === "mcq" ? (
+                {question.question_type === "mcq" ||
+                question.question_type === "true_false" ? (
                   <div className="space-y-2">
                     {question.answers
                       .sort((a, b) => a.id.localeCompare(b.id))
                       .map((answer) => {
-                        const isSelected = studentAnswer?.selected_answer_id === answer.id;
+                        const isSelected =
+                          studentAnswer?.selected_answer_id === answer.id;
                         const isThisCorrect = answer.is_correct;
 
                         return (
@@ -327,26 +426,29 @@ const ExamResults = () => {
                               isThisCorrect
                                 ? "bg-accent/10 border border-accent/30"
                                 : isSelected
-                                ? "bg-destructive/10 border border-destructive/30"
-                                : "bg-secondary"
+                                  ? "bg-destructive/10 border border-destructive/30"
+                                  : "bg-secondary"
                             }`}
                           >
-                            {isSelected && (
-                              isThisCorrect ? (
+                            {isSelected &&
+                              (isThisCorrect ? (
                                 <CheckCircle2 className="w-4 h-4 text-accent" />
                               ) : (
                                 <XCircle className="w-4 h-4 text-destructive" />
-                              )
-                            )}
+                              ))}
                             {!isSelected && isThisCorrect && (
                               <Target className="w-4 h-4 text-accent" />
                             )}
                             {!isSelected && !isThisCorrect && (
                               <div className="w-4 h-4" />
                             )}
-                            <span className={`text-sm ${
-                              isThisCorrect ? "text-accent font-medium" : "text-foreground"
-                            }`}>
+                            <span
+                              className={`text-sm ${
+                                isThisCorrect
+                                  ? "text-accent font-medium"
+                                  : "text-foreground"
+                              }`}
+                            >
                               {answer.answer_text}
                               {isThisCorrect && " (Bonne réponse)"}
                             </span>

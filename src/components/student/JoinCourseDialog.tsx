@@ -43,7 +43,9 @@ export function JoinCourseDialog({
 
     try {
       // Get current user
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) {
         toast({
           title: "Non authentifié",
@@ -100,11 +102,24 @@ export function JoinCourseDialog({
 
       if (enrollError) throw enrollError;
 
+      // Try to send welcome email (non-blocking)
+      try {
+        await supabase.functions.invoke("send-enrollment-email", {
+          body: {
+            studentId: user.id,
+            courseId: course.id,
+          },
+        });
+      } catch (emailError) {
+        console.error("Error sending welcome email:", emailError);
+        // Continue even if email fails
+      }
+
       setJoinedCourse(course.title);
-      
+
       toast({
         title: "Inscription réussie",
-        description: `Vous êtes maintenant inscrit au cours "${course.title}".`,
+        description: `Vous êtes maintenant inscrit au cours "${course.title}". Un email de confirmation a été envoyé.`,
       });
 
       // Reset after success
@@ -114,7 +129,6 @@ export function JoinCourseDialog({
         onSuccess();
         onOpenChange(false);
       }, 2000);
-
     } catch (error) {
       console.error("Join course error:", error);
       toast({
@@ -144,7 +158,8 @@ export function JoinCourseDialog({
             Rejoindre un cours
           </DialogTitle>
           <DialogDescription>
-            Entrez le code d'accès fourni par votre professeur pour vous inscrire à un cours.
+            Entrez le code d'accès fourni par votre professeur pour vous
+            inscrire à un cours.
           </DialogDescription>
         </DialogHeader>
 

@@ -6,22 +6,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { 
-  Shield, 
-  Mail, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  ArrowRight, 
+import {
+  Shield,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
   Camera,
   CheckCircle2,
   AlertCircle,
-  Loader2
+  Loader2,
 } from "lucide-react";
 import { z } from "zod";
 
 // Validation schemas
-const emailSchema = z.string().email("Adresse email invalide").max(255, "Email trop long");
+const emailSchema = z
+  .string()
+  .email("Adresse email invalide")
+  .max(255, "Email trop long");
 const passwordSchema = z
   .string()
   .min(8, "Le mot de passe doit contenir au moins 8 caractères")
@@ -40,13 +43,15 @@ const Auth = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  
+
   const navigate = useNavigate();
   const { toast } = useToast();
 
   // Check if already logged in
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         navigate("/dashboard");
       }
@@ -95,7 +100,7 @@ const Auth = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!validateForm()) return;
 
     setIsLoading(true);
@@ -119,10 +124,10 @@ const Auth = () => {
 
         toast({
           title: "Connexion réussie",
-          description: "Bienvenue sur OrthoProxis !",
+          description: "Bienvenue sur SecureExam Suite !",
         });
       } else {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -143,10 +148,19 @@ const Auth = () => {
           return;
         }
 
-        toast({
-          title: "Compte créé avec succès",
-          description: "Vous êtes maintenant connecté.",
-        });
+        // Vérifier si la confirmation d'email est requise
+        if (data.user && !data.session) {
+          toast({
+            title: "Compte créé avec succès",
+            description:
+              "Vérifiez votre boîte email pour confirmer votre compte.",
+          });
+        } else {
+          toast({
+            title: "Compte créé avec succès",
+            description: "Vous êtes maintenant connecté.",
+          });
+        }
       }
     } catch (error) {
       setErrors({ form: "Une erreur inattendue s'est produite" });
@@ -175,7 +189,7 @@ const Auth = () => {
               <Shield className="w-6 h-6 text-primary-foreground" />
             </div>
             <span className="font-display font-bold text-xl text-foreground">
-              OrthoProxis
+              SecureExam Suite
             </span>
           </Link>
 
@@ -224,7 +238,9 @@ const Auth = () => {
                       placeholder="Jean"
                     />
                     {errors.firstName && (
-                      <p className="text-xs text-destructive">{errors.firstName}</p>
+                      <p className="text-xs text-destructive">
+                        {errors.firstName}
+                      </p>
                     )}
                   </div>
                   <div className="space-y-2">
@@ -238,7 +254,9 @@ const Auth = () => {
                       placeholder="Dupont"
                     />
                     {errors.lastName && (
-                      <p className="text-xs text-destructive">{errors.lastName}</p>
+                      <p className="text-xs text-destructive">
+                        {errors.lastName}
+                      </p>
                     )}
                   </div>
                 </motion.div>
@@ -280,7 +298,11 @@ const Auth = () => {
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPassword ? (
+                    <EyeOff className="w-5 h-5" />
+                  ) : (
+                    <Eye className="w-5 h-5" />
+                  )}
                 </button>
               </div>
               {errors.password && (
@@ -308,7 +330,9 @@ const Auth = () => {
                   exit={{ opacity: 0, height: 0 }}
                   className="space-y-2"
                 >
-                  <Label htmlFor="confirmPassword">Confirmer le mot de passe</Label>
+                  <Label htmlFor="confirmPassword">
+                    Confirmer le mot de passe
+                  </Label>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
                     <Input
@@ -324,7 +348,9 @@ const Auth = () => {
                     )}
                   </div>
                   {errors.confirmPassword && (
-                    <p className="text-xs text-destructive">{errors.confirmPassword}</p>
+                    <p className="text-xs text-destructive">
+                      {errors.confirmPassword}
+                    </p>
                   )}
                 </motion.div>
               )}
@@ -388,7 +414,7 @@ const Auth = () => {
               <div className="relative z-10 w-48 h-48 rounded-full bg-navy-light border-2 border-accent/30 flex items-center justify-center">
                 <Camera className="w-16 h-16 text-accent/70" />
               </div>
-              
+
               {/* Scan Effect */}
               <div className="absolute inset-0 rounded-full overflow-hidden">
                 <div className="absolute left-0 right-0 h-1 bg-accent/50 animate-scan-line" />
@@ -406,8 +432,8 @@ const Auth = () => {
             Vérification biométrique
           </h2>
           <p className="text-primary-foreground/70 mb-6">
-            Après votre connexion, vous pourrez configurer la reconnaissance faciale 
-            pour une authentification renforcée lors des examens.
+            Après votre connexion, vous pourrez configurer la reconnaissance
+            faciale pour une authentification renforcée lors des examens.
           </p>
 
           <div className="flex flex-col gap-3">

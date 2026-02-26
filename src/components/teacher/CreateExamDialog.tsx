@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -54,6 +54,7 @@ interface CreateExamDialogProps {
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
   courses: Course[];
+  editingAssignmentId?: string | null;
 }
 
 export const CreateExamDialog = ({
@@ -61,11 +62,15 @@ export const CreateExamDialog = ({
   onOpenChange,
   onSuccess,
   courses,
+  editingAssignmentId = null,
 }: CreateExamDialogProps) => {
   const [step, setStep] = useState<"info" | "questions">("info");
   const [isLoading, setIsLoading] = useState(false);
-  const [createdAssignmentId, setCreatedAssignmentId] = useState<string | null>(null);
-  
+  const [createdAssignmentId, setCreatedAssignmentId] = useState<string | null>(
+    null,
+  );
+  const [isLoadingExam, setIsLoadingExam] = useState(false);
+
   // Exam info
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -78,11 +83,104 @@ export const CreateExamDialog = ({
   const [requireFaceVerification, setRequireFaceVerification] = useState(true);
   const [allowBacktrack, setAllowBacktrack] = useState(true);
   const [shuffleQuestions, setShuffleQuestions] = useState(false);
-  
+
   // Questions
   const [questions, setQuestions] = useState<Question[]>([]);
 
   const { toast } = useToast();
+
+  // Load exam data when editing
+  useEffect(() => {
+    if (open && editingAssignmentId) {
+      loadExamForEditing(editingAssignmentId);
+    } else if (open && !editingAssignmentId) {
+      // Reset form for new exam
+      resetForm();
+    }
+  }, [open, editingAssignmentId]);
+
+  // Calculate duration automatically when dates change
+  useEffect(() => {
+    if (startDateTime && endDateTime) {
+      const start = new Date(startDateTime);
+      const end = new Date(endDateTime);
+      const diffMs = end.getTime() - start.getTime();
+      const diffMinutes = Math.floor(diffMs / (1000 * 60));
+
+      if (diffMinutes > 0) {
+        setDurationMinutes(diffMinutes);
+      }
+    }
+  }, [startDateTime, endDateTime]);
+
+  const resetForm = () => {
+    setTitle("");
+    setDescription("");
+    setCourseId("");
+    setNewCourseName("");
+    setStartDateTime("");
+    setEndDateTime("");
+    setDurationMinutes(60);
+    setRequireWebcam(true);
+    setRequireFaceVerification(true);
+    setAllowBacktrack(true);
+    setShuffleQuestions(false);
+    setQuestions([]);
+    setStep("info");
+    setCreatedAssignmentId(null);
+  };
+
+  const loadExamForEditing = async (assignmentId: string) => {
+    setIsLoadingExam(true);
+    try {
+      // Load assignment
+      const { data: assignment, error: assignmentError } = await supabase
+        .from("assignments")
+        .select("*")
+        .eq("id", assignmentId)
+        .single();
+
+      if (assignmentError) throw assignmentError;
+
+      // Set form values
+      setTitle(assignment.title);
+      setDescription(assignment.description || "");
+      setCourseId(assignment.course_id);
+      setStartDateTime(
+        new Date(assignment.start_date_time).toISOString().slice(0, 16),
+      );
+      setEndDateTime(
+        new Date(assignment.end_date_time).toISOString().slice(0, 16),
+      );
+      setDurationMinutes(assignment.duration_minutes);
+      setRequireWebcam(assignment.require_webcam);
+      setRequireFaceVerification(assignment.require_face_verification);
+      setAllowBacktrack(assignment.allow_backtrack);
+      setShuffleQuestions(assignment.shuffle_questions);
+      setCreatedAssignmentId(assignmentId);
+
+      // Load questions
+      const { data: questionsData, error: questionsError } = await supabase
+        .from("questions")
+        .select("*, answers(*)")
+        .eq("assignment_id", assignmentId)
+        .order("order_index", { ascending: true });
+
+      if (questionsError) throw questionsError;
+
+      setQuestions(questionsData || []);
+      setStep("questions");
+    } catch (error) {
+      console.error("Load exam error:", error);
+      toast({
+        title: "Erreur",
+        description: "Impossible de charger l'examen.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoadingExam(false);
+    }
+  };
 
   const handleCreateExam = async () => {
     if (!title.trim()) {
@@ -115,13 +213,15 @@ export const CreateExamDialog = ({
     setIsLoading(true);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) throw new Error("Non authentifié");
 
       let finalCourseId = courseId;
 
-      // Create new course if needed
-      if (!courseId && newCourseName.trim()) {
+      // Create new course if needed (only for new exams)
+      if (!editingAssignmentId && !courseId && newCourseName.trim()) {
         const { data: newCourse, error: courseError } = await supabase
           .from("courses")
           .insert({
@@ -135,42 +235,69 @@ export const CreateExamDialog = ({
         finalCourseId = newCourse.id;
       }
 
-      // Create assignment
-      const { data: assignment, error: assignmentError } = await supabase
-        .from("assignments")
-        .insert({
-          title: title.trim(),
-          description: description.trim() || null,
-          course_id: finalCourseId,
-          professor_id: user.id,
-          start_date_time: new Date(startDateTime).toISOString(),
-          end_date_time: new Date(endDateTime).toISOString(),
-          duration_minutes: durationMinutes,
-          require_webcam: requireWebcam,
-          require_face_verification: requireFaceVerification,
-          allow_backtrack: allowBacktrack,
-          shuffle_questions: shuffleQuestions,
-        })
-        .select()
-        .single();
+      if (editingAssignmentId) {
+        // Update existing assignment
+        const { error: updateError } = await supabase
+          .from("assignments")
+          .update({
+            title: title.trim(),
+            description: description.trim() || null,
+            start_date_time: new Date(startDateTime).toISOString(),
+            end_date_time: new Date(endDateTime).toISOString(),
+            duration_minutes: durationMinutes,
+            require_webcam: requireWebcam,
+            require_face_verification: requireFaceVerification,
+            allow_backtrack: allowBacktrack,
+            shuffle_questions: shuffleQuestions,
+          })
+          .eq("id", editingAssignmentId);
 
-      if (assignmentError) throw assignmentError;
+        if (updateError) throw updateError;
 
-      // Notify students enrolled in this course
-      try {
-        await notifyStudentsOfNewExam(
-          finalCourseId,
-          title.trim(),
-          assignment.id,
-          new Date(startDateTime).toISOString()
-        );
-      } catch (notifyError) {
-        console.error("Failed to send notifications:", notifyError);
-        // Don't fail the exam creation if notifications fail
+        toast({
+          title: "Examen modifié",
+          description: "L'examen a été mis à jour avec succès.",
+        });
+
+        setStep("questions");
+      } else {
+        // Create new assignment
+        const { data: assignment, error: assignmentError } = await supabase
+          .from("assignments")
+          .insert({
+            title: title.trim(),
+            description: description.trim() || null,
+            course_id: finalCourseId,
+            professor_id: user.id,
+            start_date_time: new Date(startDateTime).toISOString(),
+            end_date_time: new Date(endDateTime).toISOString(),
+            duration_minutes: durationMinutes,
+            require_webcam: requireWebcam,
+            require_face_verification: requireFaceVerification,
+            allow_backtrack: allowBacktrack,
+            shuffle_questions: shuffleQuestions,
+          })
+          .select()
+          .single();
+
+        if (assignmentError) throw assignmentError;
+
+        // Notify students enrolled in this course
+        try {
+          await notifyStudentsOfNewExam(
+            finalCourseId,
+            title.trim(),
+            assignment.id,
+            new Date(startDateTime).toISOString(),
+          );
+        } catch (notifyError) {
+          console.error("Failed to send notifications:", notifyError);
+          // Don't fail the exam creation if notifications fail
+        }
+
+        setCreatedAssignmentId(assignment.id);
+        setStep("questions");
       }
-
-      setCreatedAssignmentId(assignment.id);
-      setStep("questions");
     } catch (error) {
       console.error("Create exam error:", error);
       toast({
@@ -198,10 +325,13 @@ export const CreateExamDialog = ({
   };
 
   const handleSaveQuestions = async () => {
-    if (!createdAssignmentId) return;
+    if (!createdAssignmentId && !editingAssignmentId) return;
 
-    const validQuestions = questions.filter(q => q.question_text.trim());
-    
+    const assignmentId = createdAssignmentId || editingAssignmentId;
+    if (!assignmentId) return;
+
+    const validQuestions = questions.filter((q) => q.question_text.trim());
+
     if (validQuestions.length === 0) {
       toast({
         title: "Questions requises",
@@ -214,14 +344,22 @@ export const CreateExamDialog = ({
     setIsLoading(true);
 
     try {
+      // For editing: delete all existing questions first
+      if (editingAssignmentId) {
+        await supabase
+          .from("questions")
+          .delete()
+          .eq("assignment_id", editingAssignmentId);
+      }
+
       // Save each question
       for (let i = 0; i < validQuestions.length; i++) {
         const q = validQuestions[i];
-        
+
         const { data: question, error: qError } = await supabase
           .from("questions")
           .insert({
-            assignment_id: createdAssignmentId,
+            assignment_id: assignmentId,
             question_text: q.question_text,
             question_type: q.question_type,
             order_index: i,
@@ -232,10 +370,13 @@ export const CreateExamDialog = ({
 
         if (qError) throw qError;
 
-        // Save answers for MCQ
-        if (q.question_type === "mcq" && q.answers.length > 0) {
+        // Save answers for MCQ and True/False questions
+        if (
+          (q.question_type === "mcq" || q.question_type === "true_false") &&
+          q.answers.length > 0
+        ) {
           const answersToInsert = q.answers
-            .filter(a => a.answer_text.trim())
+            .filter((a) => a.answer_text.trim())
             .map((a, idx) => ({
               question_id: question.id,
               answer_text: a.answer_text,
@@ -253,6 +394,13 @@ export const CreateExamDialog = ({
         }
       }
 
+      toast({
+        title: editingAssignmentId ? "Examen modifié" : "Examen créé",
+        description: editingAssignmentId
+          ? "L'examen a été mis à jour avec succès."
+          : "L'examen a été créé avec succès.",
+      });
+
       onSuccess();
       resetForm();
     } catch (error) {
@@ -267,42 +415,40 @@ export const CreateExamDialog = ({
     }
   };
 
-  const resetForm = () => {
-    setStep("info");
-    setTitle("");
-    setDescription("");
-    setCourseId("");
-    setNewCourseName("");
-    setStartDateTime("");
-    setEndDateTime("");
-    setDurationMinutes(60);
-    setRequireWebcam(true);
-    setRequireFaceVerification(true);
-    setAllowBacktrack(true);
-    setShuffleQuestions(false);
-    setQuestions([]);
-    setCreatedAssignmentId(null);
-  };
-
   return (
-    <Dialog open={open} onOpenChange={(o) => {
-      if (!o) resetForm();
-      onOpenChange(o);
-    }}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) resetForm();
+        onOpenChange(o);
+      }}
+    >
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-display text-xl flex items-center gap-2">
             <FileText className="w-5 h-5 text-primary" />
-            {step === "info" ? "Créer un examen" : "Ajouter des questions"}
+            {editingAssignmentId
+              ? step === "info"
+                ? "Modifier l'examen"
+                : "Modifier les questions"
+              : step === "info"
+                ? "Créer un examen"
+                : "Ajouter des questions"}
           </DialogTitle>
           <DialogDescription>
             {step === "info"
-              ? "Configurez les paramètres de votre examen sécurisé"
+              ? editingAssignmentId
+                ? "Modifiez les paramètres de votre examen sécurisé"
+                : "Configurez les paramètres de votre examen sécurisé"
               : "Ajoutez des questions QCM ou à réponse libre"}
           </DialogDescription>
         </DialogHeader>
 
-        {step === "info" ? (
+        {isLoadingExam ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+          </div>
+        ) : step === "info" ? (
           <div className="space-y-6 py-4">
             {/* Basic Info */}
             <div className="space-y-4">
@@ -330,7 +476,11 @@ export const CreateExamDialog = ({
               <div className="space-y-2">
                 <Label>Cours *</Label>
                 {courses.length > 0 ? (
-                  <Select value={courseId} onValueChange={setCourseId}>
+                  <Select
+                    value={courseId}
+                    onValueChange={setCourseId}
+                    disabled={!!editingAssignmentId}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Sélectionner un cours" />
                     </SelectTrigger>
@@ -343,15 +493,19 @@ export const CreateExamDialog = ({
                     </SelectContent>
                   </Select>
                 ) : null}
-                <div className="text-sm text-muted-foreground">ou</div>
-                <Input
-                  value={newCourseName}
-                  onChange={(e) => {
-                    setNewCourseName(e.target.value);
-                    if (e.target.value) setCourseId("");
-                  }}
-                  placeholder="Créer un nouveau cours..."
-                />
+                {!editingAssignmentId && (
+                  <>
+                    <div className="text-sm text-muted-foreground">ou</div>
+                    <Input
+                      value={newCourseName}
+                      onChange={(e) => {
+                        setNewCourseName(e.target.value);
+                        if (e.target.value) setCourseId("");
+                      }}
+                      placeholder="Créer un nouveau cours..."
+                    />
+                  </>
+                )}
               </div>
             </div>
 
@@ -363,7 +517,9 @@ export const CreateExamDialog = ({
               </h3>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="startDateTime">Date et heure de début *</Label>
+                  <Label htmlFor="startDateTime">
+                    Date et heure de début *
+                  </Label>
                   <Input
                     id="startDateTime"
                     type="datetime-local"
@@ -389,8 +545,15 @@ export const CreateExamDialog = ({
                   min={5}
                   max={480}
                   value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(parseInt(e.target.value) || 60)}
+                  onChange={(e) =>
+                    setDurationMinutes(parseInt(e.target.value) || 60)
+                  }
+                  disabled
+                  className="bg-secondary/50"
                 />
+                <p className="text-xs text-muted-foreground">
+                  Calculée automatiquement selon les dates de début et fin
+                </p>
               </div>
             </div>
 
@@ -406,34 +569,60 @@ export const CreateExamDialog = ({
                     <Camera className="w-5 h-5 text-muted-foreground" />
                     <div>
                       <p className="font-medium text-sm">Webcam requise</p>
-                      <p className="text-xs text-muted-foreground">Surveillance vidéo pendant l'examen</p>
+                      <p className="text-xs text-muted-foreground">
+                        Surveillance vidéo pendant l'examen
+                      </p>
                     </div>
                   </div>
-                  <Switch checked={requireWebcam} onCheckedChange={setRequireWebcam} />
+                  <Switch
+                    checked={requireWebcam}
+                    onCheckedChange={setRequireWebcam}
+                  />
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div className="flex items-center gap-3">
                     <Shield className="w-5 h-5 text-muted-foreground" />
                     <div>
-                      <p className="font-medium text-sm">Vérification faciale</p>
-                      <p className="text-xs text-muted-foreground">Vérifier l'identité avant le début</p>
+                      <p className="font-medium text-sm">
+                        Vérification faciale
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Vérifier l'identité avant le début
+                      </p>
                     </div>
                   </div>
-                  <Switch checked={requireFaceVerification} onCheckedChange={setRequireFaceVerification} />
+                  <Switch
+                    checked={requireFaceVerification}
+                    onCheckedChange={setRequireFaceVerification}
+                  />
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div>
-                    <p className="font-medium text-sm">Retour en arrière autorisé</p>
-                    <p className="text-xs text-muted-foreground">Permettre de revenir aux questions précédentes</p>
+                    <p className="font-medium text-sm">
+                      Retour en arrière autorisé
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Permettre de revenir aux questions précédentes
+                    </p>
                   </div>
-                  <Switch checked={allowBacktrack} onCheckedChange={setAllowBacktrack} />
+                  <Switch
+                    checked={allowBacktrack}
+                    onCheckedChange={setAllowBacktrack}
+                  />
                 </div>
                 <div className="flex items-center justify-between py-2">
                   <div>
-                    <p className="font-medium text-sm">Mélanger les questions</p>
-                    <p className="text-xs text-muted-foreground">Ordre aléatoire pour chaque étudiant</p>
+                    <p className="font-medium text-sm">
+                      Mélanger les questions
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Ordre aléatoire pour chaque étudiant
+                    </p>
                   </div>
-                  <Switch checked={shuffleQuestions} onCheckedChange={setShuffleQuestions} />
+                  <Switch
+                    checked={shuffleQuestions}
+                    onCheckedChange={setShuffleQuestions}
+                  />
                 </div>
               </div>
             </div>
@@ -442,7 +631,11 @@ export const CreateExamDialog = ({
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Annuler
               </Button>
-              <Button variant="hero" onClick={handleCreateExam} disabled={isLoading}>
+              <Button
+                variant="hero"
+                onClick={handleCreateExam}
+                disabled={isLoading}
+              >
                 {isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
@@ -488,7 +681,11 @@ export const CreateExamDialog = ({
               <Button variant="ghost" onClick={() => setStep("info")}>
                 Retour
               </Button>
-              <Button variant="hero" onClick={handleSaveQuestions} disabled={isLoading}>
+              <Button
+                variant="hero"
+                onClick={handleSaveQuestions}
+                disabled={isLoading}
+              >
                 {isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (

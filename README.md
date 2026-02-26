@@ -1,4 +1,87 @@
-# Welcome to your Lovable project
+# 🎓 Secure Proctoring Suite
+
+Plateforme de surveillance d'examens en ligne sécurisée avec authentification biométrique faciale.
+
+## 📖 Documentation
+
+- **[🆕 Nouveau projet Supabase](NOUVEAU_PROJET_SUPABASE.md)** - Configuration complète d'un projet vierge ⭐
+- **[Guide de démarrage rapide](GUIDE_DEMARRAGE_RAPIDE.md)** - Configuration initiale et premiers pas
+- **[Guide SEB rapide](GUIDE_SEB_RAPIDE.md)** - Intégration Safe Exam Browser 🔒
+- **[🔧 Corrections examen](CORRECTIONS_EXAMEN.md)** - Fixes détection fraude & téléchargement SEB 🚨
+- **[Guide de réinitialisation](GUIDE_REINITIALISATION.md)** - Réinitialiser la base de données ⚠️
+- **[Documentation Étape 1](ETAPE_1_DOCUMENTATION.md)** - Documentation technique RBAC & Auth
+- **[Documentation Étape 2](ETAPE_2_COMPLETE.md)** - Moteur de quiz & SEB 📝
+- **[État d'avancement](ETAPE_1_COMPLETE.md)** - Récapitulatif de l'implémentation
+
+## ⚡ Démarrage rapide
+
+### 1. Installation
+
+```sh
+# Cloner le repository
+git clone <YOUR_GIT_URL>
+
+# Naviguer dans le dossier
+cd secure-proctoring-suite
+
+# Installer les dépendances
+npm install
+
+# Lancer le serveur de développement
+npm run dev
+```
+
+### 2. Configuration Supabase
+
+```bash
+# Se connecter à Supabase
+supabase login
+
+# Appliquer les migrations
+supabase db push
+
+# Déployer les Edge Functions
+supabase functions deploy send-enrollment-email
+```
+
+### 3. Créer le premier administrateur
+
+```sql
+-- Dans le SQL Editor de Supabase
+INSERT INTO user_roles (user_id, role)
+SELECT id, 'admin'
+FROM auth.users
+WHERE email = 'votre@email.com';
+```
+
+## 🔄 Réinitialiser la base de données
+
+### Environnement local
+
+```bash
+supabase db reset
+```
+
+### Environnement distant
+
+Consultez le **[Guide de réinitialisation](GUIDE_REINITIALISATION.md)** complet ou utilisez le script :
+
+```bash
+# Via le SQL Editor de Supabase Dashboard
+# Copier-coller le contenu de : supabase/RESET_DATABASE.sql
+```
+
+## 🎯 Fonctionnalités
+
+### ✅ Étape 1 : Gestion des Membres & Authentification (Terminé)
+
+- [x] Système RBAC (Admin, Enseignant, Étudiant)
+- [x] Dashboard administrateur complet
+- [x] Génération de codes d'invitation uniques
+- [x] Inscription via code d'accès
+- [x] Envoi automatique d'emails de bienvenue
+- [x] Notifications in-app
+- [x] Hook d'authentification personnalisé
 
 ## Project info
 

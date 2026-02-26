@@ -57,7 +57,11 @@ export type Database = {
           id: string
           professor_id: string
           require_face_verification: boolean
+          require_seb: boolean | null
           require_webcam: boolean
+          seb_browser_exam_key: string | null
+          seb_config_generated_at: string | null
+          seb_config_key_salt: string | null
           shuffle_questions: boolean
           start_date_time: string
           title: string
@@ -73,7 +77,11 @@ export type Database = {
           id?: string
           professor_id: string
           require_face_verification?: boolean
+          require_seb?: boolean | null
           require_webcam?: boolean
+          seb_browser_exam_key?: string | null
+          seb_config_generated_at?: string | null
+          seb_config_key_salt?: string | null
           shuffle_questions?: boolean
           start_date_time: string
           title: string
@@ -89,7 +97,11 @@ export type Database = {
           id?: string
           professor_id?: string
           require_face_verification?: boolean
+          require_seb?: boolean | null
           require_webcam?: boolean
+          seb_browser_exam_key?: string | null
+          seb_config_generated_at?: string | null
+          seb_config_key_salt?: string | null
           shuffle_questions?: boolean
           start_date_time?: string
           title?: string
@@ -225,6 +237,44 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "proctoring_events_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      proctoring_snapshots: {
+        Row: {
+          captured_at: string
+          created_at: string
+          face_count: number | null
+          face_detected: boolean | null
+          id: string
+          snapshot_data: string
+          submission_id: string
+        }
+        Insert: {
+          captured_at?: string
+          created_at?: string
+          face_count?: number | null
+          face_detected?: boolean | null
+          id?: string
+          snapshot_data: string
+          submission_id: string
+        }
+        Update: {
+          captured_at?: string
+          created_at?: string
+          face_count?: number | null
+          face_detected?: boolean | null
+          id?: string
+          snapshot_data?: string
+          submission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "proctoring_snapshots_submission_id_fkey"
             columns: ["submission_id"]
             isOneToOne: false
             referencedRelation: "submissions"
@@ -373,6 +423,7 @@ export type Database = {
           student_id: string
           submitted_at: string | null
           suspicious_count: number
+          tab_switch_count: number | null
         }
         Insert: {
           assignment_id: string
@@ -385,6 +436,7 @@ export type Database = {
           student_id: string
           submitted_at?: string | null
           suspicious_count?: number
+          tab_switch_count?: number | null
         }
         Update: {
           assignment_id?: string
@@ -397,6 +449,7 @@ export type Database = {
           student_id?: string
           submitted_at?: string | null
           suspicious_count?: number
+          tab_switch_count?: number | null
         }
         Relationships: [
           {
@@ -431,10 +484,53 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      user_management_view: {
+        Row: {
+          created_courses_count: number | null
+          email: string | null
+          enrolled_courses_count: number | null
+          face_registered_at: string | null
+          first_name: string | null
+          id: string | null
+          last_name: string | null
+          registered_at: string | null
+          roles: Database["public"]["Enums"]["app_role"][] | null
+          submissions_count: number | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      admin_delete_user_account: {
+        Args: { target_user_id: string }
+        Returns: boolean
+      }
+      admin_update_user_role: {
+        Args: {
+          add_role?: boolean
+          new_role: Database["public"]["Enums"]["app_role"]
+          target_user_id: string
+        }
+        Returns: boolean
+      }
       generate_access_code: { Args: never; Returns: string }
+      get_all_users_for_admin: {
+        Args: never
+        Returns: {
+          created_courses_count: number
+          email: string
+          enrolled_courses_count: number
+          face_registered_at: string
+          first_name: string
+          id: string
+          last_name: string
+          registered_at: string
+          roles: Database["public"]["Enums"]["app_role"][]
+          submissions_count: number
+          user_id: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -445,7 +541,7 @@ export type Database = {
     }
     Enums: {
       app_role: "admin" | "professor" | "student"
-      question_type: "mcq" | "open"
+      question_type: "mcq" | "open" | "true_false"
       submission_status: "in_progress" | "submitted" | "graded"
     }
     CompositeTypes: {
@@ -575,7 +671,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin", "professor", "student"],
-      question_type: ["mcq", "open"],
+      question_type: ["mcq", "open", "true_false"],
       submission_status: ["in_progress", "submitted", "graded"],
     },
   },

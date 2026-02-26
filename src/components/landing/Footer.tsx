@@ -36,7 +36,7 @@ const Footer = () => {
                 <Shield className="w-6 h-6 text-primary-foreground" />
               </div>
               <span className="font-display font-bold text-xl text-primary-foreground">
-                OrthoProxis
+                SecureExam Suite
               </span>
             </Link>
             <p className="text-primary-foreground/70 mb-6 max-w-sm">
@@ -103,7 +103,7 @@ const Footer = () => {
         <div className="pt-8 border-t border-white/10">
           <div className="flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-sm text-primary-foreground/50">
-              © {currentYear} OrthoProxis. Tous droits réservés.
+              © {currentYear} SecureExam Suite. Tous droits réservés.
             </p>
             <div className="flex items-center gap-6">
               <span className="text-sm text-primary-foreground/50">

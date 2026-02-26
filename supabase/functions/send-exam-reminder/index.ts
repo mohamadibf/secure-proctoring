@@ -121,7 +121,7 @@ const handler = async (req: Request): Promise<Response> => {
 
         try {
           await resend.emails.send({
-            from: "OrthoProxis <notifications@resend.dev>",
+            from: "SecureExam Suite <notifications@resend.dev>",
             to: [profile.email],
             subject: `Rappel : Examen "${assignment.title}" - ${formattedDate}`,
             html: `
@@ -183,7 +183,7 @@ const handler = async (req: Request): Promise<Response> => {
                     <p>Bonne chance pour votre examen !</p>
                     
                     <div class="footer">
-                      <p>Cet email a été envoyé automatiquement par OrthoProxis.</p>
+                      <p>Cet email a été envoyé automatiquement par SecureExam Suite.</p>
                     </div>
                   </div>
                 </div>

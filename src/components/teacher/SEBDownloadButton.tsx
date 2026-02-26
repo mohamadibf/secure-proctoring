@@ -9,7 +9,10 @@ interface SEBDownloadButtonProps {
   examTitle: string;
 }
 
-export const SEBDownloadButton = ({ assignmentId, examTitle }: SEBDownloadButtonProps) => {
+export const SEBDownloadButton = ({
+  assignmentId,
+  examTitle,
+}: SEBDownloadButtonProps) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const { toast } = useToast();
 
@@ -17,45 +20,79 @@ export const SEBDownloadButton = ({ assignmentId, examTitle }: SEBDownloadButton
     setIsGenerating(true);
 
     try {
-      const { data: session } = await supabase.auth.getSession();
-      
-      if (!session.session) {
-        toast({
-          title: "Non authentifié",
-          description: "Veuillez vous reconnecter.",
-          variant: "destructive",
-        });
-        return;
+      await supabase.auth.refreshSession();
+
+      // Vérifier que l'utilisateur est connecté
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        throw new Error(
+          "Vous devez être connecté pour générer la configuration SEB",
+        );
       }
 
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generate-seb-config`,
+      // Invoquer la fonction avec le token explicite
+      const { data, error } = await supabase.functions.invoke(
+        "generate-seb-config",
         {
-          method: "POST",
+          body: { assignmentId },
           headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${session.session.access_token}`,
+            Authorization: `Bearer ${session.access_token}`,
           },
-          body: JSON.stringify({ assignmentId }),
-        }
+        },
       );
 
-      if (!response.ok) {
-        throw new Error("Failed to generate SEB config");
+      if (error) {
+        const functionError = error as {
+          message?: string;
+          context?: Response;
+        };
+
+        let detailedError =
+          functionError.message || "Failed to generate SEB config";
+        if (functionError.context) {
+          try {
+            const clonedResponse = functionError.context.clone();
+            const rawBody = await clonedResponse.text();
+
+            if (rawBody) {
+              try {
+                const errorBody = JSON.parse(rawBody);
+                detailedError =
+                  errorBody?.error || errorBody?.message || rawBody;
+              } catch {
+                detailedError = rawBody;
+              }
+            }
+          } catch {
+            // Ignore parse error and keep default message
+          }
+        }
+
+        throw new Error(detailedError);
       }
 
-      const { sebConfig, filename } = await response.json();
+      if (!data || !data.sebConfig || !data.filename) {
+        throw new Error("Invalid response from function");
+      }
 
-      // Decode base64 and create download
+      const { sebConfig, filename } = data;
+
+      // Decode base64 binary data (gzipped .seb file)
       const binaryString = atob(sebConfig);
       const bytes = new Uint8Array(binaryString.length);
       for (let i = 0; i < binaryString.length; i++) {
         bytes[i] = binaryString.charCodeAt(i);
       }
-      
-      const blob = new Blob([bytes], { type: "application/seb" });
+
+      // Create blob with proper MIME type for .seb files
+      const blob = new Blob([bytes], {
+        type: "application/seb",
+      });
       const url = URL.createObjectURL(blob);
-      
+
       const a = document.createElement("a");
       a.href = url;
       a.download = filename;
@@ -66,13 +103,18 @@ export const SEBDownloadButton = ({ assignmentId, examTitle }: SEBDownloadButton
 
       toast({
         title: "Configuration SEB générée",
-        description: "Le fichier .seb a été téléchargé. Partagez-le avec vos étudiants.",
+        description:
+          "Le fichier .seb a été téléchargé. Partagez-le avec vos étudiants.",
       });
     } catch (error) {
       console.error("SEB generation error:", error);
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Impossible de générer la configuration SEB.";
       toast({
         title: "Erreur",
-        description: "Impossible de générer la configuration SEB.",
+        description: errorMessage,
         variant: "destructive",
       });
     } finally {

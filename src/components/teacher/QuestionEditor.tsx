@@ -14,7 +14,7 @@ interface Answer {
 interface Question {
   id: string;
   question_text: string;
-  question_type: "mcq" | "open";
+  question_type: "mcq" | "open" | "true_false";
   points: number;
   answers: Answer[];
 }
@@ -57,7 +57,7 @@ export const QuestionEditor = ({
     onChange({
       ...question,
       answers: question.answers.map((a) =>
-        a.id === answerId ? { ...a, answer_text: text } : a
+        a.id === answerId ? { ...a, answer_text: text } : a,
       ),
     });
   };
@@ -70,6 +70,33 @@ export const QuestionEditor = ({
         is_correct: a.id === answerId,
       })),
     });
+  };
+
+  const handleQuestionTypeChange = (newType: "mcq" | "open" | "true_false") => {
+    if (newType === "true_false") {
+      // Create preset true/false answers
+      onChange({
+        ...question,
+        question_type: newType,
+        answers: [
+          {
+            id: `temp-ans-true-${Date.now()}`,
+            answer_text: "Vrai",
+            is_correct: false,
+          },
+          {
+            id: `temp-ans-false-${Date.now()}`,
+            answer_text: "Faux",
+            is_correct: false,
+          },
+        ],
+      });
+    } else {
+      onChange({
+        ...question,
+        question_type: newType,
+      });
+    }
   };
 
   return (
@@ -87,15 +114,27 @@ export const QuestionEditor = ({
               type="button"
               variant={question.question_type === "mcq" ? "default" : "outline"}
               size="sm"
-              onClick={() => onChange({ ...question, question_type: "mcq" })}
+              onClick={() => handleQuestionTypeChange("mcq")}
             >
               QCM
             </Button>
             <Button
               type="button"
-              variant={question.question_type === "open" ? "default" : "outline"}
+              variant={
+                question.question_type === "true_false" ? "default" : "outline"
+              }
               size="sm"
-              onClick={() => onChange({ ...question, question_type: "open" })}
+              onClick={() => handleQuestionTypeChange("true_false")}
+            >
+              Vrai/Faux
+            </Button>
+            <Button
+              type="button"
+              variant={
+                question.question_type === "open" ? "default" : "outline"
+              }
+              size="sm"
+              onClick={() => handleQuestionTypeChange("open")}
             >
               Réponse libre
             </Button>
@@ -106,7 +145,9 @@ export const QuestionEditor = ({
             <Label>Question</Label>
             <Textarea
               value={question.question_text}
-              onChange={(e) => onChange({ ...question, question_text: e.target.value })}
+              onChange={(e) =>
+                onChange({ ...question, question_text: e.target.value })
+              }
               placeholder="Entrez votre question..."
               rows={2}
             />
@@ -121,7 +162,12 @@ export const QuestionEditor = ({
               min={0.5}
               step={0.5}
               value={question.points}
-              onChange={(e) => onChange({ ...question, points: parseFloat(e.target.value) || 1 })}
+              onChange={(e) =>
+                onChange({
+                  ...question,
+                  points: parseFloat(e.target.value) || 1,
+                })
+              }
               className="w-20"
             />
           </div>
@@ -139,7 +185,9 @@ export const QuestionEditor = ({
                     <RadioGroupItem value={answer.id} id={answer.id} />
                     <Input
                       value={answer.answer_text}
-                      onChange={(e) => handleAnswerChange(answer.id, e.target.value)}
+                      onChange={(e) =>
+                        handleAnswerChange(answer.id, e.target.value)
+                      }
                       placeholder={`Réponse ${ansIndex + 1}`}
                       className="flex-1"
                     />
@@ -178,9 +226,42 @@ export const QuestionEditor = ({
             </div>
           )}
 
+          {/* Answers (for True/False) */}
+          {question.question_type === "true_false" && (
+            <div className="space-y-3">
+              <Label>Bonne réponse</Label>
+              <RadioGroup
+                value={question.answers.find((a) => a.is_correct)?.id || ""}
+                onValueChange={handleCorrectAnswerChange}
+              >
+                {question.answers.map((answer) => (
+                  <div
+                    key={answer.id}
+                    className="flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary/50 transition-colors"
+                  >
+                    <RadioGroupItem value={answer.id} id={answer.id} />
+                    <Label
+                      htmlFor={answer.id}
+                      className="flex-1 cursor-pointer font-medium"
+                    >
+                      {answer.answer_text}
+                    </Label>
+                    {answer.is_correct && (
+                      <CheckCircle2 className="w-5 h-5 text-accent flex-shrink-0" />
+                    )}
+                  </div>
+                ))}
+              </RadioGroup>
+              <p className="text-xs text-muted-foreground">
+                Sélectionnez Vrai ou Faux comme réponse correcte
+              </p>
+            </div>
+          )}
+
           {question.question_type === "open" && (
             <p className="text-sm text-muted-foreground bg-secondary/50 rounded-lg p-3">
-              Les étudiants pourront rédiger une réponse libre. La correction sera manuelle.
+              Les étudiants pourront rédiger une réponse libre. La correction
+              sera manuelle.
             </p>
           )}
         </div>

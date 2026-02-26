@@ -27,7 +27,7 @@ const CTASection = () => {
               Prêt à sécuriser vos examens en ligne ?
             </h2>
             <p className="text-primary-foreground/80 text-lg md:text-xl mb-10 max-w-2xl mx-auto">
-              Rejoignez les universités qui font confiance à OrthoProxis pour 
+              Rejoignez les universités qui font confiance à SecureExam Suite pour 
               garantir l'intégrité de leurs évaluations à distance.
             </p>
 

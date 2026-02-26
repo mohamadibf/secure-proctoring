@@ -1,12 +1,21 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { Shield, Menu, X } from "lucide-react";
+import {
+  Shield,
+  Menu,
+  X,
+  GraduationCap,
+  Briefcase,
+  ShieldCheck,
+} from "lucide-react";
 import { Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
 
 const Header = () => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -16,6 +25,22 @@ const Header = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  useEffect(() => {
+    const syncSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      setIsAuthenticated(Boolean(data.session));
+    };
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(Boolean(session));
+    });
+
+    syncSession();
+    return () => subscription.unsubscribe();
+  }, []);
+
   const navLinks = [
     { label: "Fonctionnalités", href: "#features" },
     { label: "Sécurité", href: "#security" },
@@ -23,14 +48,18 @@ const Header = () => {
     { label: "Contact", href: "#contact" },
   ];
 
+  const userNavLinks = [
+    { label: "Espace Étudiant", to: "/dashboard", icon: GraduationCap },
+    { label: "Espace Enseignant", to: "/teacher", icon: Briefcase },
+    { label: "Espace Admin", to: "/admin/roles", icon: ShieldCheck },
+  ];
+
   return (
     <motion.header
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled
-          ? "bg-card/95 backdrop-blur-md shadow-lg"
-          : "bg-transparent"
+        isScrolled ? "bg-card/95 backdrop-blur-md shadow-lg" : "bg-transparent"
       }`}
     >
       <div className="container mx-auto px-4">
@@ -44,7 +73,7 @@ const Header = () => {
               <div className="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full animate-pulse" />
             </div>
             <span className="font-display font-bold text-xl text-foreground">
-              OrthoProxis
+              SecureExam Suite
             </span>
           </Link>
 
@@ -59,17 +88,31 @@ const Header = () => {
                 {link.label}
               </a>
             ))}
+            <div className="flex items-center gap-2 pl-6 border-l border-border/70">
+              {userNavLinks.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className="flex items-center gap-2 px-3 py-2 rounded-full border border-border/70 hover:border-primary/60 hover:text-foreground text-muted-foreground transition-colors"
+                >
+                  <link.icon className="w-4 h-4 text-accent" />
+                  <span className="text-sm font-medium">{link.label}</span>
+                </Link>
+              ))}
+            </div>
           </nav>
 
           {/* CTA Buttons */}
-          <div className="hidden lg:flex items-center gap-4">
-            <Link to="/auth">
-              <Button variant="ghost">Se connecter</Button>
-            </Link>
-            <Link to="/auth">
-              <Button variant="hero">Commencer</Button>
-            </Link>
-          </div>
+          {!isAuthenticated && (
+            <div className="hidden lg:flex items-center gap-4">
+              <Link to="/auth">
+                <Button variant="ghost">Se connecter</Button>
+              </Link>
+              <Link to="/auth">
+                <Button variant="hero">Commencer</Button>
+              </Link>
+            </div>
+          )}
 
           {/* Mobile Menu Button */}
           <button
@@ -106,18 +149,33 @@ const Header = () => {
                     {link.label}
                   </a>
                 ))}
-                <div className="flex flex-col gap-3 pt-4 border-t border-border">
-                  <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
-                    <Button variant="outline" className="w-full">
-                      Se connecter
-                    </Button>
-                  </Link>
-                  <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
-                    <Button variant="hero" className="w-full">
-                      Commencer
-                    </Button>
-                  </Link>
+                <div className="pt-4 border-t border-border space-y-3">
+                  {userNavLinks.map((link) => (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border/70 hover:border-primary/60 text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <link.icon className="w-4 h-4 text-accent" />
+                      <span className="text-sm font-medium">{link.label}</span>
+                    </Link>
+                  ))}
                 </div>
+                {!isAuthenticated && (
+                  <div className="flex flex-col gap-3 pt-4 border-t border-border">
+                    <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
+                      <Button variant="outline" className="w-full">
+                        Se connecter
+                      </Button>
+                    </Link>
+                    <Link to="/auth" onClick={() => setIsMobileMenuOpen(false)}>
+                      <Button variant="hero" className="w-full">
+                        Commencer
+                      </Button>
+                    </Link>
+                  </div>
+                )}
               </nav>
             </div>
           </motion.div>
