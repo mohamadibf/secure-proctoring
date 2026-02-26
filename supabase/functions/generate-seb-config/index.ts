@@ -15,25 +15,49 @@ function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function isValidPublicHttpUrl(urlString: string): boolean {
+  try {
+    const url = new URL(urlString);
+    if (!["http:", "https:"].includes(url.protocol)) return false;
+
+    const host = url.hostname.toLowerCase();
+    const isLocalHost =
+      host === "localhost" || host === "127.0.0.1" || host === "::1";
+
+    return !isLocalHost;
+  } catch {
+    return false;
+  }
+}
+
 function getExamBaseUrl(req: Request): string {
   const configuredBaseUrl =
+    Deno.env.get("EXAM_URL") ||
     Deno.env.get("APP_URL") ||
     Deno.env.get("FRONTEND_URL") ||
     Deno.env.get("SITE_URL");
 
-  if (configuredBaseUrl) {
+  if (configuredBaseUrl && isValidPublicHttpUrl(configuredBaseUrl)) {
     return normalizeBaseUrl(configuredBaseUrl);
   }
 
   const originHeader = req.headers.get("origin");
-  if (originHeader) {
+  if (originHeader && isValidPublicHttpUrl(originHeader)) {
     try {
       const originUrl = new URL(originHeader);
-      if (originUrl.hostname.endsWith("vercel.app")) {
-        return normalizeBaseUrl(originUrl.origin);
-      }
+      return normalizeBaseUrl(originUrl.origin);
     } catch {
       // Ignore invalid origin header
+    }
+  }
+
+  const refererHeader = req.headers.get("referer");
+  if (refererHeader && isValidPublicHttpUrl(refererHeader)) {
+    try {
+      const refererUrl = new URL(refererHeader);
+      return normalizeBaseUrl(refererUrl.origin);
+    } catch {
+      // Ignore invalid referer header
     }
   }
 
